@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Buscador con CSE</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      padding: 30px;
+      max-width: 700px;
+      margin: auto;
+    }
+    input[type="text"] {
+      width: 80%;
+      padding: 8px;
+      font-size: 16px;
+    }
+    button {
+      padding: 8px 12px;
+      font-size: 16px;
+      margin-left: 5px;
+    }
+    .resultado {
+      cursor: pointer;
+      color: #1a0dab;
+      margin: 10px 0;
+    }
+    .resultado:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <form id="formularioBusqueda">
+    <input type="text" id="inputBusqueda" placeholder="Buscar en la web..." required />
+    <button type="submit">Buscar</button>
+  </form>
+  <div id="resultados"></div>
+
+  <script>
+    const API_KEY = "AIzaSyAAjP55OS8_YoMl-UcWOh309VR2mLtQFRE";
+    const CX = "d6de582aee05b4224";
+
+    document.getElementById("formularioBusqueda").addEventListener("submit", function(event) {
+      event.preventDefault();
+      buscar();
+    });
+
+    async function buscar() {
+      const query = document.getElementById('inputBusqueda').value.trim();
+      const resultadosDiv = document.getElementById('resultados');
+      if (!query) return;
+
+      resultadosDiv.innerHTML = "Buscando...";
+
+      const url = `https://www.googleapis.com/customsearch/v1?key=${API_KEY}&cx=${CX}&q=${encodeURIComponent(query)}`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+
+        resultadosDiv.innerHTML = "";
+
+        if (!data.items || data.items.length === 0) {
+          resultadosDiv.innerHTML = "<p>No se encontraron resultados.</p>";
+          return;
+        }
+
+        data.items.forEach(item => {
+          const div = document.createElement("div");
+          div.className = "resultado";
+          div.textContent = item.title;
+          div.onclick = () => abrirIframeSeguro(item.link, item.title);
+          resultadosDiv.appendChild(div);
+        });
+      } catch (error) {
+        resultadosDiv.innerHTML = "<p>Error al buscar.</p>";
+        console.error(error);
+      }
+    }
+
+    function abrirIframeSeguro(url, title) {
+      const nuevaVentana = window.open();
+      if (!nuevaVentana) {
+        alert("El navegador bloqueó la nueva pestaña.");
+        return;
+      }
+
+      nuevaVentana.document.write(`
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+          <meta charset="UTF-8">
+          <title>${title}</title>
+          <style>
+            body, html {
+              margin: 0;
+              padding: 0;
+              height: 100%;
+              overflow: hidden;
+              font-family: sans-serif;
+            }
+            iframe {
+              width: 100%;
+              height: 100%;
+              border: none;
+            }
+            .fallback {
+              display: none;
+              padding: 40px;
+              text-align: center;
+              background-color: #f8f8f8;
+              height: 100vh;
+              box-sizing: border-box;
+            }
+            .fallback h2 {
+              color: #c00;
+            }
+            .fallback button {
+              margin-top: 20px;
+              padding: 10px 20px;
+              font-size: 16px;
+              cursor: pointer;
+            }
+          </style>
+        </head>
+        <body>
+          <iframe id="frame" src="${url}" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+          <div class="fallback" id="fallback">
+            <h2>⚠️ Este sitio no puede mostrarse aquí.</h2>
+            <p>El sitio está bloqueado para carga en iframe.</p>
+            <button onclick="window.close()">Cerrar pestaña</button>
+          </div>
+        </body>
+        </html>
+      `);
+
+      // Este script se ejecuta DESPUÉS desde fuera
+      setTimeout(() => {
+        nuevaVentana.document.getElementById("frame").onload = () => {
+          // Intenta detectar carga (aunque no se puede hacer mucho con sitios de terceros)
+          console.log("Iframe cargado");
+        };
+
+        // Si después de 3s el iframe sigue mostrando 'about:blank', asumimos bloqueo
+        setTimeout(() => {
+          const iframe = nuevaVentana.document.getElementById("frame");
+          const fallback = nuevaVentana.document.getElementById("fallback");
+
+          try {
+            const src = iframe.contentWindow.location.href;
+            if (src === "about:blank") {
+              iframe.style.display = "none";
+              fallback.style.display = "block";
+            }
+          } catch (e) {
+            // Si no se puede acceder por CORS, asumimos que cargó
+          }
+        }, 3000);
+      }, 500);
+    }
+  </script>
+</body>
+</html>
